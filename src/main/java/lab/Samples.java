@@ -1,0 +1,44 @@
+package lab;
+
+import java.util.Arrays;
+
+/** Thread-safe store of timed measurements in milliseconds. Percentiles are exact, not approximated. */
+public final class Samples {
+    public record Summary(int count, double p50, double p99, double max) {}
+
+    private long[] at = new long[1024];
+    private double[] values = new double[1024];
+    private int size;
+
+    public synchronized void add(double millis) {
+        if (size == values.length) {
+            at = Arrays.copyOf(at, size * 2);
+            values = Arrays.copyOf(values, size * 2);
+        }
+        at[size] = System.nanoTime();
+        values[size++] = millis;
+    }
+
+    public synchronized Summary summary() {
+        return summarize(Arrays.copyOf(values, size));
+    }
+
+    /** Summary of only the samples added in the last windowMillis. */
+    public synchronized Summary recent(long windowMillis) {
+        long cutoff = System.nanoTime() - windowMillis * 1_000_000;
+        int from = size;
+        while (from > 0 && at[from - 1] - cutoff >= 0) from--;
+        return summarize(Arrays.copyOfRange(values, from, size));
+    }
+
+    private static Summary summarize(double[] v) {
+        if (v.length == 0) return new Summary(0, 0, 0, 0);
+        Arrays.sort(v);
+        return new Summary(v.length, rank(v, 0.50), rank(v, 0.99), v[v.length - 1]);
+    }
+
+    /** Nearest-rank percentile. */
+    private static double rank(double[] sorted, double q) {
+        return sorted[Math.max(0, (int) Math.ceil(q * sorted.length) - 1)];
+    }
+}
