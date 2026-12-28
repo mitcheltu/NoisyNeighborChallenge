@@ -4,3 +4,4 @@ dist/
 .env
 __pycache__/
 results/quick.*
+.claude/

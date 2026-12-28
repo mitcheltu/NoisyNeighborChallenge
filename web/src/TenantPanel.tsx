@@ -3,11 +3,12 @@ import type { Frame, TenantId } from "./types";
 
 const ABOUT: Record<TenantId, { name: string; vehicle: string; signal: string; unit: string }> = {
   a: { name: "Customer A", vehicle: "Fixed-wing drones", signal: "", unit: "" },
-  b: { name: "Customer B", vehicle: "Quadrotor", signal: "Battery voltage, last 60 seconds", unit: "V" },
-  c: { name: "Customer C", vehicle: "Hexarotor", signal: "Altitude, last 60 seconds", unit: "m" },
+  b: { name: "Customer B", vehicle: "Quadrotor", signal: "Battery voltage, last 60 seconds. A gap on the right means late data.", unit: "V" },
+  c: { name: "Customer C", vehicle: "Hexarotor", signal: "Altitude, last 60 seconds. A gap on the right means late data.", unit: "m" },
 };
 
-const ms = (n: number) => `${Math.round(n).toLocaleString()} ms`;
+/** The server sends 0 when nothing was measured in the last few seconds. */
+const ms = (n: number) => (n === 0 ? "–" : `${Math.round(n).toLocaleString()} ms`);
 
 export function TenantPanel({ id, frame }: { id: TenantId; frame: Frame }) {
   const about = ABOUT[id];
@@ -35,7 +36,7 @@ export function TenantPanel({ id, frame }: { id: TenantId; frame: Frame }) {
       </dl>
       {id === "a" ? (
         <p>
-          Rows written: {t.accepted.toLocaleString()}. Rows rejected: {t.rejected.toLocaleString()}.
+          A flies many drones at once and runs heavy analysis on them. Rows written: {t.accepted.toLocaleString()}. Rows rejected: {t.rejected.toLocaleString()}.
         </p>
       ) : (
         <Plot
