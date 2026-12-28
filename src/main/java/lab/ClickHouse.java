@@ -33,8 +33,6 @@ public final class ClickHouse {
         this.password = password;
     }
 
-    String url() { return url; }
-
     String user() { return user; }
 
     String password() { return password; }

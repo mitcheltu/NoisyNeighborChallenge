@@ -1,0 +1,2 @@
+method,repeat,rows_copied,move_seconds,chunks,others_p99_before_ms,others_p99_during_ms,others_p99_after_ms,mover_p99_before_ms,mover_p99_after_ms,failed_queries,rows_separate,rows_central,checksums_match,problem
+careful,0,17997924,80.4,19,40.2,83.1,133.7,117.9,120.4,0,18068956,18068956,true,move did not leave time to measure after it

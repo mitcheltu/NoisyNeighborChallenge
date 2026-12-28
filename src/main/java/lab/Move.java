@@ -1,9 +1,9 @@
 package lab;
 
-import java.net.URI;
 import java.time.Duration;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -13,11 +13,12 @@ import java.util.concurrent.ExecutionException;
  * Moves customer N01 from its own database into the central one while it keeps writing and querying.
  *
  * 1. Write every new reading to both databases, starting at a cut-off time.
- * 2. Copy everything older than the cut-off, in small chunks that wait their turn in the central query scheduler.
- * 3. Compare row count and checksum of each chunk on both sides.
+ * 2. On the separate server, turn everything older than the cut-off into finished central-format files: translated,
+ *    sorted, summarized and merged. The central database only attaches them, so its customers are not slowed down.
+ * 3. Compare row count and checksum on both sides, in chunks that wait their turn in the central query scheduler.
  * 4. Switch reads. The separate database keeps receiving writes, so switching back stays possible.
  *
- * The bulk method skips the care: one big copy on all cores, outside the scheduler, checked by nobody.
+ * The bulk method is the obvious alternative: the central database pulls and converts everything in one big query.
  */
 public final class Move implements AutoCloseable {
     public enum Route { SEPARATE, BOTH, CENTRAL }
@@ -28,9 +29,10 @@ public final class Move implements AutoCloseable {
     public record Check(long separateRows, long centralRows, boolean identical) {}
 
     private static final String ID = Tenants.NEWCOMER;
-    private static final long CHUNK_US = 5 * 60_000_000L;
+    private static final long CHUNK_US = 20 * 60_000_000L;
     private static final Duration LONG = Duration.ofMinutes(5);
-    private static final String TABLE = """
+    private static final List<String> TABLES = List.of("readings", "readings_1s");
+    private static final String TELEMETRY = """
             CREATE TABLE IF NOT EXISTS telemetry
             (
                 channel LowCardinality(String),
@@ -48,12 +50,15 @@ public final class Move implements AutoCloseable {
 
     private final ClickHouse separate;
     private final ClickHouse central;
+    private final String separateHost;
     private final IngestBuffer separateWrites;
     private final SlotScheduler separateQueries = new SlotScheduler(2, 2, 1_000, Pipeline.MAX_WAIT_MILLIS, false);
     private volatile Route route = Route.SEPARATE;
     private volatile long cutoffUs = Long.MAX_VALUE;
 
-    public Move(ClickHouse separate, ClickHouse central) {
+    /** separateHost is the separate server's name as the central server sees it. */
+    public Move(ClickHouse separate, ClickHouse central, String separateHost) {
+        this.separateHost = separateHost;
         this.separate = separate;
         this.central = central;
         this.separateWrites = new IngestBuffer(tsv -> separate.insertTsv("telemetry", tsv), false, 1, 200_000, 5_000, 200);
@@ -62,15 +67,15 @@ public final class Move implements AutoCloseable {
     public Route route() { return route; }
 
     /** Gives N01 six hours of history in its own format, copied from customer C's flight. */
-    public static void seed(ClickHouse separate, ClickHouse central) throws Exception {
-        separate.query(TABLE, Map.of());
+    public static void seed(ClickHouse separate, ClickHouse central, String centralHost) throws Exception {
+        separate.query(TELEMETRY, Map.of());
         String source = "readings WHERE tenant = 'c' AND origin = 'seed'";
         long expected = number(central, "SELECT count() FROM " + source);
         if (number(separate, "SELECT count() FROM telemetry WHERE at < '2026-02-01'") == expected) return;
         System.out.println("seeding " + expected + " rows for " + ID + "'s separate database");
         separate.query("TRUNCATE TABLE telemetry", Map.of());
         separate.query("INSERT INTO telemetry SELECT " + ClientFormat.sqlTheirName() + ", ts, " + ClientFormat.sqlTheirValue()
-                + " FROM " + remote(central, "readings") + " WHERE tenant = 'c' AND origin = 'seed'", Map.of(), LONG);
+                + " FROM " + remote(centralHost, central, "readings") + " WHERE tenant = 'c' AND origin = 'seed'", Map.of(), LONG);
         separate.query("OPTIMIZE TABLE telemetry FINAL", Map.of(), LONG);
     }
 
@@ -81,7 +86,7 @@ public final class Move implements AutoCloseable {
         separateWrites.drain();
         separateWrites.resetStats();
         separate.query("ALTER TABLE telemetry DROP PARTITION " + YearMonth.now(ZoneOffset.UTC).toString().replace("-", ""), Map.of());
-        for (String table : new String[]{"readings", "readings_1s"}) {
+        for (String table : TABLES) {
             for (String origin : new String[]{"moved", "live"}) {
                 central.query("ALTER TABLE " + table + " DROP PARTITION '" + origin + "'", Map.of());
             }
@@ -120,25 +125,41 @@ public final class Move implements AutoCloseable {
 
         int chunks = 0;
         if (careful) {
+            handOverFinishedParts(cutoff);
             // Two ranges: the seeded history, and whatever was written live before the cut-off.
-            chunks += copyChunks(pipeline, History.START_US, History.START_US + History.LENGTH_US);
+            chunks += verifyChunks(pipeline, History.START_US, History.START_US + History.LENGTH_US);
             long firstLive = number(separate, "SELECT toUnixTimestamp64Micro(min(at)) FROM telemetry WHERE at >= '2026-02-01'");
-            if (firstLive > 0 && firstLive < cutoff) chunks += copyChunks(pipeline, firstLive, cutoff);
+            if (firstLive > 0 && firstLive < cutoff) chunks += verifyChunks(pipeline, firstLive, cutoff);
         } else {
-            central.query(copy(Long.MIN_VALUE, cutoff) + " SETTINGS max_threads = 8, max_insert_threads = 8", Map.of(), LONG);
-            chunks = 1;
+            central.query(translate(remote(separateHost, separate, "telemetry"), cutoff) + " SETTINGS max_threads = 8, max_insert_threads = 8",
+                    Map.of(), LONG);
         }
         long rows = number(central, "SELECT count() FROM readings WHERE tenant = '" + ID + "' AND origin = 'moved'");
         route = Route.CENTRAL;
         return new Outcome(rows, (System.nanoTime() - began) / 1_000_000, chunks);
     }
 
-    private int copyChunks(Pipeline pipeline, long fromUs, long toUs) throws Exception {
+    private void handOverFinishedParts(long cutoff) throws Exception {
+        String tables = "TABLE readings PARTITION 'moved', TABLE readings_1s PARTITION 'moved'";
+        String handoff = " File('move-" + cutoff + "')";
+        dropMoved(separate);
+        separate.query(translate("telemetry", cutoff), Map.of(), LONG);
+        for (String table : TABLES) separate.query("OPTIMIZE TABLE " + table + " PARTITION 'moved' FINAL", Map.of(), LONG);
+        separate.query("BACKUP " + tables + " TO" + handoff, Map.of(), LONG);
+        central.query("RESTORE " + tables + " FROM" + handoff + " SETTINGS allow_non_empty_tables = 1", Map.of(), LONG);
+        dropMoved(separate);
+    }
+
+    private static void dropMoved(ClickHouse db) throws Exception {
+        for (String table : TABLES) db.query("ALTER TABLE " + table + " DROP PARTITION 'moved'", Map.of());
+    }
+
+    private int verifyChunks(Pipeline pipeline, long fromUs, long toUs) throws Exception {
         int chunks = 0;
         for (long from = fromUs; from < toUs; from += CHUNK_US) {
             long a = from;
             long b = Math.min(toUs, from + CHUNK_US);
-            background(pipeline, () -> central.query(copy(a, b), Map.of(), LONG));
+            // Rows after the cut-off are written to both sides at slightly different moments, so only older ones are compared.
             String here = background(pipeline, () -> central.query(centralSum(a, b), Map.of(), LONG)).body();
             String there = separate.query(separateSum(a, b), Map.of(), LONG).body();
             if (!here.equals(there)) throw new IllegalStateException("chunk " + a + " differs: " + there + " vs " + here);
@@ -147,7 +168,7 @@ public final class Move implements AutoCloseable {
         return chunks;
     }
 
-    /** Runs as a customer of its own called "move", so the scheduler treats the copy like any other neighbor. */
+    /** Runs as a customer of its own called "move", so the scheduler treats the checks like any other neighbor. */
     private static ClickHouse.Result background(Pipeline pipeline, Callable<ClickHouse.Result> work) throws Exception {
         try {
             return pipeline.background("move", work).get();
@@ -165,9 +186,9 @@ public final class Move implements AutoCloseable {
         return new Check(Long.parseLong(there.split("\t")[0]), Long.parseLong(here.split("\t")[0]), here.equals(there));
     }
 
-    private String copy(long from, long to) {
+    private static String translate(String source, long cutoff) {
         return "INSERT INTO readings SELECT '" + ID + "', 'moved', " + ClientFormat.sqlSeries() + ", at, "
-                + ClientFormat.sqlValue() + " FROM " + remote(separate, "telemetry") + range("at", from, to);
+                + ClientFormat.sqlValue() + " FROM " + source + range("at", Long.MIN_VALUE, cutoff);
     }
 
     private static String separateSum(long from, long to) {
@@ -186,8 +207,8 @@ public final class Move implements AutoCloseable {
     }
 
     /** Reads a table on another server directly, so the data does not pass through the gateway. */
-    private static String remote(ClickHouse db, String table) {
-        return "remote('" + URI.create(db.url()).getHost() + ":9000', default." + table + ", '" + db.user() + "', '"
+    private static String remote(String host, ClickHouse db, String table) {
+        return "remote('" + host + ":9000', default." + table + ", '" + db.user() + "', '"
                 + db.password().replace("\\", "\\\\").replace("'", "\\'") + "')";
     }
 

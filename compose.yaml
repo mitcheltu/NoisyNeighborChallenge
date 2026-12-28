@@ -11,13 +11,21 @@ x-db-env: &db-env
   CLICKHOUSE_PASSWORD: ${LAB_CH_PASSWORD:?copy .env.example to .env}
 
 services:
+  # New volumes belong to root; the databases run as the clickhouse user.
+  handoff-owner:
+    image: clickhouse/clickhouse-server:26.8
+    entrypoint: ["chown", "clickhouse:clickhouse", "/handoff", "/test-handoff"]
+    volumes: ["handoff:/handoff", "test-handoff:/test-handoff"]
+
   ch-pooled:
     <<: *clickhouse
+    depends_on: {handoff-owner: {condition: service_completed_successfully}}
     environment: *db-env
     cpuset: "0,1"
     mem_limit: 3g
     volumes:
       - pooled:/var/lib/clickhouse
+      - handoff:/var/lib/clickhouse/handoff
       - ./db/init:/docker-entrypoint-initdb.d:ro
       - ./db/config/small.xml:/etc/clickhouse-server/config.d/small.xml:ro
 
@@ -44,11 +52,14 @@ services:
   # Customer N01's own database, before it moves into ch-pooled. On its own core, as a separate server would be.
   ch-separate:
     <<: *clickhouse
+    depends_on: {handoff-owner: {condition: service_completed_successfully}}
     environment: *db-env
     cpuset: "4"
     mem_limit: 1g
     volumes:
       - separate:/var/lib/clickhouse
+      - handoff:/var/lib/clickhouse/handoff
+      - ./db/init:/docker-entrypoint-initdb.d:ro
       - ./db/config/small.xml:/etc/clickhouse-server/config.d/small.xml:ro
 
   gateway:
@@ -101,15 +112,30 @@ services:
     volumes: ["caddy:/data"]
     depends_on: [gateway]
 
-  # Throwaway database for RealClickHouseTest.
+  # Throwaway databases for RealClickHouseTest and MoveTest.
+  ch-test-separate:
+    image: clickhouse/clickhouse-server:26.8
+    profiles: [test]
+    depends_on: {handoff-owner: {condition: service_completed_successfully}}
+    environment:
+      CLICKHOUSE_USER: lab
+      CLICKHOUSE_PASSWORD: test
+    ports: ["127.0.0.1:18124:8123"]
+    volumes:
+      - test-handoff:/var/lib/clickhouse/handoff
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/config/small.xml:/etc/clickhouse-server/config.d/small.xml:ro
+
   ch-test:
     image: clickhouse/clickhouse-server:26.8
     profiles: [test]
+    depends_on: {handoff-owner: {condition: service_completed_successfully}}
     environment:
       CLICKHOUSE_USER: lab
       CLICKHOUSE_PASSWORD: test
     ports: ["127.0.0.1:18123:8123"]
     volumes:
+      - test-handoff:/var/lib/clickhouse/handoff
       - ./db/init:/docker-entrypoint-initdb.d:ro
       - ./db/config/small.xml:/etc/clickhouse-server/config.d/small.xml:ro
 
@@ -118,4 +144,6 @@ volumes:
   main:
   noisy:
   separate:
+  handoff:
+  test-handoff:
   caddy:

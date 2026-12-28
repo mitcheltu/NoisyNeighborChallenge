@@ -31,18 +31,18 @@ class SamplesTest {
     @Test
     void betweenKeepsOnlyTheWindowEvenAfterMerging() throws Exception {
         Samples a = new Samples();
-        a.add(1);
+        a.add(0);
         Thread.sleep(5);
         long from = System.nanoTime();
-        a.add(2);
+        a.add(0);
         Samples b = new Samples();
-        b.add(4);
         long to = System.nanoTime();
-        Thread.sleep(5);
-        b.add(900);
+        Thread.sleep(50);
+        b.add((System.nanoTime() - from) / 1e6 - 0.001); // due inside the window, finished after it
+        b.add(0);
         a.addAll(b);
         assertEquals(4, a.summary().count());
-        assertEquals(new Samples.Summary(2, 2, 4, 4), a.between(from, to));
+        assertEquals(2, a.between(from - 1_000_000, to + 1_000_000).count());
     }
 
     @Test

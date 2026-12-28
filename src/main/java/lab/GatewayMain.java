@@ -22,9 +22,9 @@ public final class GatewayMain {
         History.seedClients(dbs.pooled());
         ClickHouse separate = new ClickHouse(env("LAB_CH_SEPARATE"), user, password);
         waitFor(separate, "SELECT 1");
-        Move.seed(separate, dbs.pooled());
+        Move.seed(separate, dbs.pooled(), host("LAB_CH_POOLED"));
         Gateway gateway = new Gateway(8080, dbs, System.getenv().getOrDefault("LAB_ADMIN_TOKEN", ""));
-        gateway.enableMove(new Move(separate, dbs.pooled()));
+        gateway.enableMove(new Move(separate, dbs.pooled(), host("LAB_CH_SEPARATE")));
         new LiveDemo(gateway, flights, Integer.parseInt(System.getenv().getOrDefault("LAB_LIVE_LOAD", "25")));
         System.out.println("gateway ready on " + gateway.port());
     }
@@ -34,6 +34,8 @@ public final class GatewayMain {
         for (String t : Tenants.ALL) flights.put(t, Flight.load(dir.resolve(t + ".csv.gz")));
         return flights;
     }
+
+    private static String host(String name) { return java.net.URI.create(env(name)).getHost(); }
 
     static String env(String name) {
         String value = System.getenv(name);

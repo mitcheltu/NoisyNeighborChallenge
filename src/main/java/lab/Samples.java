@@ -31,11 +31,13 @@ public final class Samples {
         return summarize(Arrays.copyOfRange(values, from, size));
     }
 
-    /** Summary of samples added between two System.nanoTime() values. */
+    /** Summary of the queries that were due between two System.nanoTime() values, whenever they finished. */
     public synchronized Summary between(long fromNanos, long toNanos) {
         return summarize(java.util.stream.IntStream.range(0, size)
-                .filter(i -> at[i] - fromNanos >= 0 && at[i] - toNanos < 0).mapToDouble(i -> values[i]).toArray());
+                .filter(i -> dueNanos(i) - fromNanos >= 0 && dueNanos(i) - toNanos < 0).mapToDouble(i -> values[i]).toArray());
     }
+
+    private long dueNanos(int i) { return at[i] - (long) (values[i] * 1e6); }
 
     /** Adds every sample of another store, keeping its times. */
     public void addAll(Samples other) {

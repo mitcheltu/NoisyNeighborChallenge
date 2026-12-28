@@ -13,10 +13,11 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Moves a customer between two tables of the ch-test container while it keeps writing. */
+/** Moves a customer from the ch-test-separate container to ch-test while it keeps writing. */
 @EnabledIfEnvironmentVariable(named = "LAB_TEST_CH", matches = "http.*")
 class MoveTest {
     private final ClickHouse db = new ClickHouse(System.getenv("LAB_TEST_CH"), "lab", "test");
+    private final ClickHouse own = new ClickHouse(System.getenv("LAB_TEST_CH").replace("18123", "18124"), "lab", "test");
 
     private static Flight flight() throws Exception {
         StringBuilder csv = new StringBuilder();
@@ -35,8 +36,8 @@ class MoveTest {
     @ValueSource(booleans = {true, false})
     void movesWithoutLosingARowWhileTheCustomerKeepsWriting(boolean careful) throws Exception {
         History.seed(db, List.of("c"), Map.of("c", flight()));
-        Move.seed(db, db);
-        try (Pipeline p = new Pipeline(Variant.FAIR, new Pipeline.Databases(db, db, db)); Move move = new Move(db, db)) {
+        Move.seed(own, db, "ch-test");
+        try (Pipeline p = new Pipeline(Variant.FAIR, new Pipeline.Databases(db, db, db)); Move move = new Move(own, db, "ch-test-separate")) {
             move.reset();
             long historyFrom = History.START_US;
             long historyTo = History.START_US + 30 * 60_000_000L;

@@ -1,0 +1,5 @@
+phase,variant,load,repeat,quiet_queries,quiet_p50_ms,quiet_p99_ms,quiet_data_delay_p99_ms,quiet_rows_read_per_query,quiet_failed_queries,a_p99_ms,a_rejected_rows,problem
+clients,shared,3,0,120,26.5,138.0,283.2,148926,0,400.7,0,
+clients,shared,6,0,240,32.6,158.8,297.6,134316,0,529.3,0,
+clients,shared,12,0,480,816.3,1677.0,319.5,140347,0,2515.2,0,
+clients,shared,24,0,960,7715.5,10000.0,338.2,132259,162,10000.0,0,

@@ -16,7 +16,7 @@ import java.util.concurrent.CompletableFuture;
 /** Usage: MoveBench REPEATS. Moves customer N01 into the central database under load, carefully and in bulk. */
 public final class MoveBench {
     private static final int BEFORE_SECONDS = 15;
-    private static final int TOTAL_SECONDS = 75;
+    private static final int TOTAL_SECONDS = 125;
     private static final int MIN_AFTER_SECONDS = 10;
     private static final List<String> QUIET = List.of("b", "c", Tenants.NEWCOMER);
     static final String CSV_HEADER = "method,repeat,rows_copied,move_seconds,chunks,others_p99_before_ms,others_p99_during_ms,"
