@@ -1,0 +1,109 @@
+# CPU layout: core 0 and 1 are the database budget in every variant. The shared database uses both; in the dedicated
+# variant each database gets one. Only one of the two layouts receives load at a time.
+x-clickhouse: &clickhouse
+  image: clickhouse/clickhouse-server:26.8
+  restart: unless-stopped
+  ulimits:
+    nofile: 262144
+
+x-db-env: &db-env
+  CLICKHOUSE_USER: lab
+  CLICKHOUSE_PASSWORD: ${LAB_CH_PASSWORD:?copy .env.example to .env}
+
+services:
+  ch-pooled:
+    <<: *clickhouse
+    environment: *db-env
+    cpuset: "0,1"
+    mem_limit: 3g
+    volumes:
+      - pooled:/var/lib/clickhouse
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/config/small.xml:/etc/clickhouse-server/config.d/small.xml:ro
+
+  ch-main:
+    <<: *clickhouse
+    environment: *db-env
+    cpuset: "0"
+    mem_limit: 1536m
+    volumes:
+      - main:/var/lib/clickhouse
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/config/small.xml:/etc/clickhouse-server/config.d/small.xml:ro
+
+  ch-noisy:
+    <<: *clickhouse
+    environment: *db-env
+    cpuset: "1"
+    mem_limit: 1536m
+    volumes:
+      - noisy:/var/lib/clickhouse
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/config/small.xml:/etc/clickhouse-server/config.d/small.xml:ro
+
+  gateway:
+    build: .
+    restart: unless-stopped
+    cpuset: "2"
+    mem_limit: 768m
+    environment:
+      LAB_CH_USER: lab
+      LAB_CH_PASSWORD: ${LAB_CH_PASSWORD}
+      LAB_CH_POOLED: http://ch-pooled:8123
+      LAB_CH_MAIN: http://ch-main:8123
+      LAB_CH_NOISY: http://ch-noisy:8123
+      LAB_ADMIN_TOKEN: ${LAB_ADMIN_TOKEN:?copy .env.example to .env}
+    ports: ["127.0.0.1:8080:8080"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/localhost/8080"]
+      interval: 5s
+      retries: 3
+      start_period: 20m # the first start seeds history
+    depends_on: [ch-pooled, ch-main, ch-noisy]
+
+  bench:
+    build: .
+    profiles: [bench]
+    cpuset: "3"
+    mem_limit: 768m
+    entrypoint: ["java", "-Xmx512m", "-Djdk.httpclient.keepalive.timeout=5", "-cp", "lab.jar", "lab.BenchMain"]
+    command: ["quick"]
+    environment:
+      LAB_GATEWAY: http://gateway:8080
+      LAB_ADMIN_TOKEN: ${LAB_ADMIN_TOKEN}
+      LAB_MACHINE: ${LAB_MACHINE:-unspecified machine}
+      LAB_NOISY_LOAD: ${LAB_NOISY_LOAD:-50}
+      LAB_OUT: /results
+    volumes: ["./results:/results"]
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+  web:
+    build: ./web
+    profiles: [web]
+    restart: unless-stopped
+    cpuset: "3"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+    depends_on: [gateway]
+
+  # Throwaway database for RealClickHouseTest.
+  ch-test:
+    image: clickhouse/clickhouse-server:26.8
+    profiles: [test]
+    environment:
+      CLICKHOUSE_USER: lab
+      CLICKHOUSE_PASSWORD: test
+    ports: ["127.0.0.1:18123:8123"]
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/config/small.xml:/etc/clickhouse-server/config.d/small.xml:ro
+
+volumes:
+  pooled:
+  main:
+  noisy:
+  caddy:
