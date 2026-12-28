@@ -1,16 +1,7 @@
 package lab;
 
-import java.io.IOException;
-import java.io.StringReader;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpRequest.BodyPublishers;
-import java.net.http.HttpResponse;
-import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -18,100 +9,95 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
 
-/** Usage: BenchMain quick|full. Writes results.json and results.md to LAB_OUT. */
+/**
+ * Usage: BenchMain quick|calibrate|full. Appends every run to LAB_OUT/runs-MODE.csv as it finishes.
+ *
+ * steps:   customers A, B and C. Techniques are added one at a time; "load" is how many vehicles A flies.
+ * clients: "load" is the number of ordinary customers on one database, next to a moderately busy customer A.
+ */
 public final class BenchMain {
     private record Case(String phase, Variant variant, int load, int repeat) {}
 
-    private static final List<Variant> MODES = List.of(Variant.SHARED, Variant.FAIR, Variant.DEDICATED);
-    private static final double TARGET_MILLIS = 200;
-    private static final double MAX_LAG_MILLIS = 50;
+    static final double MAX_LAG_MILLIS = 50;
+    private static final int BUSY_LOAD = 5; // customer A in the clients phase
+    private static final double CLIENT_QPS = 5;
+    private static final List<Integer> CLIENTS = List.of(3, 6, 12, 24);
 
-    private final HttpClient http = HttpClient.newHttpClient();
     private final String gateway = GatewayMain.env("LAB_GATEWAY");
-    private final String token = GatewayMain.env("LAB_ADMIN_TOKEN");
+    private final AdminClient admin = new AdminClient(gateway, GatewayMain.env("LAB_ADMIN_TOKEN"));
     private final Map<String, Flight> flights = GatewayMain.loadFlights(Path.of(GatewayMain.env("LAB_FLIGHTS")));
 
     private BenchMain() throws Exception {}
 
     public static void main(String[] args) throws Exception {
-        boolean quick = args.length == 0 || args[0].equals("quick");
-        List<Variant> steps = quick ? List.of(Variant.SHARED, Variant.FAIR) : Variant.STEPS;
-        // Stops at 50: at 100 the load generator itself cannot keep up on one core, so those runs measure nothing.
-        List<Integer> loads = quick ? List.of() : List.of(1, 5, 10, 25, 50);
-        int repeats = quick ? 1 : 5;
+        String mode = args.length == 0 ? "quick" : args[0];
         int noisyLoad = Integer.parseInt(System.getenv().getOrDefault("LAB_NOISY_LOAD", "25"));
-
-        List<Case> cases = new ArrayList<>();
-        for (int r = 0; r < repeats; r++) {
-            for (Variant v : steps) for (int load : List.of(0, noisyLoad)) cases.add(new Case("steps", v, load, r));
-            for (Variant v : quick ? List.<Variant>of() : MODES) for (int load : loads) cases.add(new Case("sweep", v, load, r));
-        }
-        // Shuffled, so a slow spell on the machine does not land on one variant.
-        Collections.shuffle(cases, new Random(42));
+        List<Case> cases = cases(mode, noisyLoad);
+        boolean full = mode.equals("full");
 
         BenchMain bench = new BenchMain();
+        Path csv = Path.of(GatewayMain.env("LAB_OUT")).resolve("runs-" + mode + ".csv");
+        Files.createDirectories(csv.getParent());
+        Files.writeString(csv, BenchReport.CSV_HEADER);
         // Discarded: the first runs include JIT compilation and cold database caches.
-        for (Variant v : List.of(Variant.SHARED, Variant.DEDICATED)) bench.measure(new Case("warmup", v, 10, 0), 0, quick ? 10 : 30);
+        for (Variant v : List.of(Variant.SHARED, Variant.DEDICATED)) bench.measure(new Case("steps", v, 10, 0), 0, full ? 30 : 10);
         List<BenchReport.Run> runs = new ArrayList<>();
         for (Case c : cases) {
-            BenchReport.Run run = bench.measure(c, quick ? 2 : 5, quick ? 8 : 30);
+            BenchReport.Run run = bench.measure(c, full ? 5 : 2, full ? 30 : 8);
             runs.add(run);
+            Files.writeString(csv, BenchReport.csv(run), java.nio.file.StandardOpenOption.APPEND);
             System.out.printf("%d/%d %s%n", runs.size(), cases.size(), run);
         }
+        System.out.println(new BenchReport(runs).markdown(noisyLoad, CLIENTS));
+        System.exit(0);
+    }
 
-        BenchReport report = new BenchReport(runs);
-        List<String> stepNames = steps.stream().map(Variant::name).toList();
-        List<String> modeNames = quick ? List.of() : MODES.stream().map(Variant::name).toList();
-        Path out = Path.of(GatewayMain.env("LAB_OUT"));
-        Files.createDirectories(out);
-        String machine = System.getenv().getOrDefault("LAB_MACHINE", "unspecified machine");
-        String markdown = report.markdown(stepNames, noisyLoad, modeNames, loads, TARGET_MILLIS);
-        Files.writeString(out.resolve(quick ? "quick.md" : "results.md"), markdown);
-        Files.writeString(out.resolve(quick ? "quick.json" : "results.json"),
-                report.json(stepNames, noisyLoad, modeNames, loads, TARGET_MILLIS, machine));
-        System.out.println(markdown);
-        System.exit(runs.stream().allMatch(r -> r.problem().isEmpty()) ? 0 : 1);
+    private static List<Case> cases(String mode, int noisyLoad) {
+        List<Case> cases = new ArrayList<>();
+        switch (mode) {
+            case "quick" -> {
+                for (Variant v : List.of(Variant.SHARED, Variant.FAIR)) cases.add(new Case("steps", v, noisyLoad, 0));
+                for (Variant v : List.of(Variant.SHARED, Variant.FAIR)) cases.add(new Case("clients", v, 12, 0));
+            }
+            // The basic setup only, so the load is never picked by looking at which fix wins.
+            case "calibrate" -> CLIENTS.forEach(n -> cases.add(new Case("clients", Variant.SHARED, n, 0)));
+            case "full" -> {
+                for (int r = 0; r < 5; r++) {
+                    for (Variant v : Variant.STEPS) for (int load : List.of(0, noisyLoad)) cases.add(new Case("steps", v, load, r));
+                    for (Variant v : List.of(Variant.SHARED, Variant.FAIR)) for (int n : CLIENTS) cases.add(new Case("clients", v, n, r));
+                }
+                // Shuffled, so a slow spell on the machine does not land on one variant.
+                Collections.shuffle(cases, new Random(42));
+            }
+            default -> throw new IllegalArgumentException("quick, calibrate or full");
+        }
+        return cases;
     }
 
     private BenchReport.Run measure(Case c, int warmup, int seconds) throws Exception {
-        admin("/admin/variant?name=" + c.variant().name());
-        LoadRunner.Result r = new LoadRunner(gateway, flights).run(
-                new LoadRunner.Spec(c.load(), warmup, seconds, 20, 0.4, c.repeat()), (tenant, body) -> {});
-        Properties stats = new Properties();
-        stats.load(new StringReader(admin("/admin/stats")));
+        boolean growing = c.phase().equals("clients");
+        admin.call("/admin/variant?name=" + c.variant().name() + (growing ? "&clients=" + c.load() : ""));
+        LoadRunner.Spec spec = growing
+                ? new LoadRunner.Spec(BUSY_LOAD, warmup, seconds, CLIENT_QPS, 0.4, c.repeat(), Tenants.clients(c.load()))
+                : new LoadRunner.Spec(c.load(), warmup, seconds, 20, 0.4, c.repeat());
+        LoadRunner.Result r = new LoadRunner(gateway, flights).run(spec, (tenant, body) -> {});
+        Properties stats = admin.call("/admin/stats");
 
         List<String> problems = new ArrayList<>();
         if (r.lagP99() > MAX_LAG_MILLIS) problems.add("load generator fell behind");
         if (r.unansweredWrites() > 0) problems.add(r.unansweredWrites() + " writes got no answer");
-        for (String t : Tenants.ALL) {
-            if (number(stats, t + ".accepted") != number(stats, t + ".stored")) problems.add("rows missing for " + t);
+        double delay = 0;
+        double readRows = 0;
+        long failures = 0;
+        for (String t : spec.all()) {
+            if (AdminClient.number(stats, t + ".accepted") != AdminClient.number(stats, t + ".stored")) problems.add("rows missing for " + t);
+            if (t.equals(Tenants.NOISY)) continue;
+            delay = Math.max(delay, AdminClient.number(stats, t + ".delayP99"));
+            readRows += r.tenants().get(t).readRowsPerQuery() / spec.quiet().size();
+            failures += r.tenants().get(t).failures();
         }
-        LoadRunner.TenantResult b = r.tenants().get("b");
-        LoadRunner.TenantResult v = r.tenants().get("c");
-        return new BenchReport.Run(c.phase(), c.variant().name(), c.load(), c.repeat(),
-                Math.max(b.latency().p50(), v.latency().p50()), Math.max(b.latency().p99(), v.latency().p99()),
-                Math.max(number(stats, "b.delayP99"), number(stats, "c.delayP99")),
-                (b.readRowsPerQuery() + v.readRowsPerQuery()) / 2, b.failures() + v.failures(),
-                r.tenants().get(Tenants.NOISY).latency().p99(), (long) number(stats, "a.rejected"),
-                String.join("; ", problems));
-    }
-
-    private static double number(Properties p, String key) { return Double.parseDouble(p.getProperty(key)); }
-
-    /** Retries, so a gateway restart costs one run (its row counts no longer match, which flags it), not the benchmark. */
-    private String admin(String path) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(gateway + path)).timeout(Duration.ofSeconds(60))
-                .header("X-Admin-Token", token).POST(BodyPublishers.noBody()).build();
-        for (int attempt = 1; ; attempt++) {
-            try {
-                HttpResponse<String> r = http.send(request, BodyHandlers.ofString());
-                if (r.statusCode() != 200) throw new IllegalStateException(path + ": " + r.statusCode() + " " + r.body());
-                return r.body();
-            } catch (IOException e) {
-                if (attempt == 12) throw e;
-                System.err.println(path + " failed, retrying: " + e);
-                Thread.sleep(5_000);
-            }
-        }
+        return new BenchReport.Run(c.phase(), c.variant().name(), c.load(), c.repeat(), r.quiet().count(), r.quiet().p50(),
+                r.quiet().p99(), delay, readRows, failures, r.tenants().get(Tenants.NOISY).latency().p99(),
+                (long) AdminClient.number(stats, "a.rejected"), String.join("; ", problems));
     }
 }

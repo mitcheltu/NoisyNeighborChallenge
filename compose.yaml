@@ -41,6 +41,16 @@ services:
       - ./db/init:/docker-entrypoint-initdb.d:ro
       - ./db/config/small.xml:/etc/clickhouse-server/config.d/small.xml:ro
 
+  # Customer N01's own database, before it moves into ch-pooled. On its own core, as a separate server would be.
+  ch-separate:
+    <<: *clickhouse
+    environment: *db-env
+    cpuset: "4"
+    mem_limit: 1g
+    volumes:
+      - separate:/var/lib/clickhouse
+      - ./db/config/small.xml:/etc/clickhouse-server/config.d/small.xml:ro
+
   gateway:
     build: .
     restart: unless-stopped
@@ -52,6 +62,7 @@ services:
       LAB_CH_POOLED: http://ch-pooled:8123
       LAB_CH_MAIN: http://ch-main:8123
       LAB_CH_NOISY: http://ch-noisy:8123
+      LAB_CH_SEPARATE: http://ch-separate:8123
       LAB_ADMIN_TOKEN: ${LAB_ADMIN_TOKEN:?copy .env.example to .env}
     ports: ["127.0.0.1:8080:8080"]
     healthcheck:
@@ -59,7 +70,7 @@ services:
       interval: 5s
       retries: 3
       start_period: 20m # the first start seeds history
-    depends_on: [ch-pooled, ch-main, ch-noisy]
+    depends_on: [ch-pooled, ch-main, ch-noisy, ch-separate]
 
   bench:
     build: .
@@ -106,4 +117,5 @@ volumes:
   pooled:
   main:
   noisy:
+  separate:
   caddy:

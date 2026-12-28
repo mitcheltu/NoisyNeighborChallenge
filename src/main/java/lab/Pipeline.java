@@ -2,6 +2,7 @@ package lab;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 
 /** The write and read paths for one variant. A lane is one database with its own ingest buffer and query slots. */
@@ -19,13 +20,18 @@ public final class Pipeline implements AutoCloseable {
     static final long MAX_WAIT_MILLIS = 10_000;
 
     private final Variant variant;
+    private final List<String> tenants;
     private final List<Lane> lanes;
 
-    public Pipeline(Variant variant, Databases dbs) {
+    public Pipeline(Variant variant, Databases dbs) { this(variant, dbs, Tenants.ALL); }
+
+    /** Tenants are listed only to divide queue space and to report on; adding one needs no database change. */
+    public Pipeline(Variant variant, Databases dbs, List<String> tenants) {
         this.variant = variant;
+        this.tenants = List.copyOf(tenants);
         this.lanes = variant.dedicated()
-                ? List.of(lane(dbs.main(), 2, 2), lane(dbs.noisy(), 1, 2))
-                : List.of(lane(dbs.pooled(), 3, 1));
+                ? List.of(lane(dbs.main(), tenants.size() - 1, 2), lane(dbs.noisy(), 1, 2))
+                : List.of(lane(dbs.pooled(), tenants.size(), 1));
     }
 
     private Lane lane(ClickHouse db, int tenants, int laneCount) {
@@ -43,6 +49,8 @@ public final class Pipeline implements AutoCloseable {
 
     public Variant variant() { return variant; }
 
+    public List<String> tenants() { return tenants; }
+
     public boolean ingest(String tenant, byte[] tsv, int rows) {
         return laneOf(tenant).ingest().offer(tenant, tsv, rows);
     }
@@ -50,6 +58,11 @@ public final class Pipeline implements AutoCloseable {
     public CompletableFuture<ClickHouse.Result> query(String tenant, Queries.Query q) {
         Lane lane = laneOf(tenant);
         return lane.queries().submit(tenant, () -> lane.db().query(q.sql(), q.params()));
+    }
+
+    /** Runs maintenance work under its own name, so fair scheduling limits it like a customer. */
+    public <T> CompletableFuture<T> background(String name, Callable<T> work) {
+        return lanes.get(0).queries().submit(name, work);
     }
 
     public IngestBuffer.Stats ingestStats(String tenant) { return laneOf(tenant).ingest().stats(tenant); }

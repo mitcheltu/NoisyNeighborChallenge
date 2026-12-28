@@ -35,6 +35,22 @@ class LoadRunnerTest {
     }
 
     @Test
+    void addedCustomersNeedNoSetup() throws Exception {
+        try (FakeClickHouse db = new FakeClickHouse();
+             Gateway gateway = new Gateway(0, new Pipeline.Databases(db.client(), db.client(), db.client()), "t")) {
+            Flight flight = Flight.load(FlightTest.write("accel_z,0,1\naccel_z,50000,2\naccel_z,100000,3\n"));
+            LoadRunner runner = new LoadRunner("http://localhost:" + gateway.port(), Map.of("a", flight, "b", flight, "c", flight));
+            LoadRunner.Result r = runner.run(new LoadRunner.Spec(1, 0, 2, 5, 1, 7, Tenants.clients(4)), (tenant, body) -> {});
+            assertEquals(40, r.quiet().count());
+            gateway.pipeline().drain();
+            for (String t : Tenants.clients(4)) {
+                assertTrue(db.rows(t) > 0);
+                assertEquals(gateway.pipeline().ingestStats(t).acceptedRows(), db.rows(t));
+            }
+        }
+    }
+
+    @Test
     void failuresCountAsTheFullTimeout() throws Exception {
         try (FakeClickHouse db = new FakeClickHouse();
              Gateway gateway = new Gateway(0, new Pipeline.Databases(db.client(), db.client(), db.client()), "t")) {

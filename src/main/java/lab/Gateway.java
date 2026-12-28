@@ -7,7 +7,9 @@ import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
@@ -25,6 +27,7 @@ public final class Gateway implements AutoCloseable {
     private final Pipeline.Databases dbs;
     private final String adminToken;
     private volatile Pipeline pipeline;
+    private volatile Move move; // null unless customer N01 is set up
 
     public Gateway(int port, Pipeline.Databases dbs, String adminToken) throws IOException {
         this.dbs = dbs;
@@ -35,21 +38,44 @@ public final class Gateway implements AutoCloseable {
         route("/ingest", this::ingest);
         route("/query", this::query);
         route("/admin/variant", admin((x, p) -> {
-            use(Variant.named(p.get("name")));
+            int clients = Integer.parseInt(p.getOrDefault("clients", "0"));
+            use(Variant.named(p.get("name")), clients == 0 ? Tenants.ALL : clientsWithNoisy(clients));
             reply(x, 200, "ok");
         }));
         route("/admin/stats", admin((x, p) -> reply(x, 200, statsText())));
+        route("/admin/move/reset", admin((x, p) -> {
+            move.reset();
+            reply(x, 200, "ok");
+        }));
+        route("/admin/move/start", admin((x, p) -> {
+            Move.Outcome o = move.start(pipeline, !"bulk".equals(p.get("method")));
+            reply(x, 200, "rows=" + o.rows() + "\nmillis=" + o.millis() + "\nchunks=" + o.chunks() + "\n");
+        }));
+        route("/admin/move/check", admin((x, p) -> {
+            Move.Check c = move.check(pipeline);
+            reply(x, 200, "separate=" + c.separateRows() + "\ncentral=" + c.centralRows() + "\nidentical=" + c.identical() + "\n");
+        }));
         server.start();
     }
+
+    private static List<String> clientsWithNoisy(int count) {
+        List<String> all = new ArrayList<>(List.of(Tenants.NOISY));
+        all.addAll(Tenants.clients(count));
+        return all;
+    }
+
+    void enableMove(Move move) { this.move = move; }
 
     public int port() { return server.getAddress().getPort(); }
 
     public Pipeline pipeline() { return pipeline; }
 
     /** Switches variant and clears data from earlier runs. Call only while no load is running. */
-    public synchronized void use(Variant variant) throws Exception {
+    public void use(Variant variant) throws Exception { use(variant, Tenants.ALL); }
+
+    public synchronized void use(Variant variant, List<String> tenants) throws Exception {
         pipeline.close();
-        Pipeline next = new Pipeline(variant, dbs);
+        Pipeline next = new Pipeline(variant, dbs, tenants);
         next.clearLive();
         pipeline = next;
     }
@@ -86,7 +112,8 @@ public final class Gateway implements AutoCloseable {
         byte[] body = x.getRequestBody().readAllBytes();
         int rows = 0;
         for (byte b : body) if (b == '\n') rows++;
-        if (pipeline.ingest(tenant, body, rows)) reply(x, 202, "accepted");
+        boolean accepted = isMoving(tenant) ? move.ingest(pipeline, body, rows) : pipeline.ingest(tenant, body, rows);
+        if (accepted) reply(x, 202, "accepted");
         else reply(x, 429, "ingest queue full");
     }
 
@@ -95,11 +122,12 @@ public final class Gateway implements AutoCloseable {
         String tenant = tenant(p);
         long from = Long.parseLong(p.get("from"));
         long to = Long.parseLong(p.get("to"));
-        Queries.Query q = "vibration".equals(p.get("kind"))
-                ? Queries.vibration(tenant, p.get("series"), from, to)
-                : Queries.chart(current.variant().rollups(), tenant, p.get("series"), from, to, 400);
+        String series = p.get("series");
         try {
-            ClickHouse.Result r = current.query(tenant, q).join();
+            ClickHouse.Result r = (isMoving(tenant) ? move.chart(current, series, from, to, 400)
+                    : current.query(tenant, "vibration".equals(p.get("kind"))
+                            ? Queries.vibration(tenant, series, from, to)
+                            : Queries.chart(current.variant().rollups(), tenant, series, from, to, 400))).join();
             x.getResponseHeaders().set("X-Read-Rows", Long.toString(r.readRows()));
             reply(x, 200, r.body());
         } catch (CompletionException e) {
@@ -108,9 +136,11 @@ public final class Gateway implements AutoCloseable {
         }
     }
 
-    private static String tenant(Map<String, String> p) {
+    private boolean isMoving(String tenant) { return tenant.equals(Tenants.NEWCOMER); }
+
+    private String tenant(Map<String, String> p) {
         String tenant = p.getOrDefault("tenant", "");
-        if (!Tenants.ALL.contains(tenant)) throw new IllegalArgumentException("unknown tenant");
+        if (!Tenants.known(tenant) && !(isMoving(tenant) && move != null)) throw new IllegalArgumentException("unknown tenant");
         return tenant;
     }
 
@@ -119,7 +149,7 @@ public final class Gateway implements AutoCloseable {
         Pipeline p = pipeline;
         p.drain();
         StringBuilder out = new StringBuilder();
-        for (String t : Tenants.ALL) {
+        for (String t : p.tenants()) {
             IngestBuffer.Stats s = p.ingestStats(t);
             out.append(t).append(".accepted=").append(s.acceptedRows()).append('\n')
                     .append(t).append(".rejected=").append(s.rejectedRows()).append('\n')
@@ -152,5 +182,6 @@ public final class Gateway implements AutoCloseable {
         server.stop(0);
         threads.shutdownNow();
         pipeline.close();
+        if (move != null) move.close();
     }
 }

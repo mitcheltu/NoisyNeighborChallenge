@@ -8,6 +8,8 @@ import java.util.Map;
 public final class History {
     public static final long START_US = 1_767_225_600_000_000L; // 2026-01-01T00:00:00Z
     public static final long LENGTH_US = 6 * 3600 * 1_000_000L;
+    /** The many small customers get less history each, to keep the download-and-run size reasonable. */
+    private static final long CLIENT_LENGTH_US = 3600 * 1_000_000L;
     private static final int LOOPS_PER_INSERT = 6;
 
     private History() {}
@@ -46,9 +48,42 @@ public final class History {
         if (actual != expected) throw new IllegalStateException("seeded " + actual + " rows, expected " + expected);
     }
 
+    static long lengthOf(String tenant) {
+        return tenant.startsWith("k") ? CLIENT_LENGTH_US : LENGTH_US;
+    }
+
+    /** Copies the first hour of B's and C's history to customers K01, K02, ... The database must be seeded already. */
+    public static void seedClients(ClickHouse db) throws Exception {
+        String have = "SELECT count() FROM readings WHERE origin = 'clients'";
+        String firstHour = " FROM readings WHERE origin = 'seed' AND ts < fromUnixTimestamp64Micro("
+                + (START_US + CLIENT_LENGTH_US) + ") AND tenant = ";
+        long expected = 0;
+        for (String k : Tenants.clients(Tenants.MAX_CLIENTS)) {
+            expected += count(db, "SELECT count()" + firstHour + "'" + Tenants.flightOf(k) + "'");
+        }
+        if (count(db, have) == expected) return;
+
+        System.out.println("seeding " + expected + " rows for " + Tenants.MAX_CLIENTS + " more customers");
+        for (String table : List.of("readings", "readings_1s")) {
+            db.query("ALTER TABLE " + table + " DROP PARTITION 'clients'", Map.of());
+        }
+        for (String k : Tenants.clients(Tenants.MAX_CLIENTS)) {
+            db.query("INSERT INTO readings SELECT '" + k + "', 'clients', series, ts, value" + firstHour + "'"
+                    + Tenants.flightOf(k) + "'", Map.of(), Duration.ofMinutes(5));
+        }
+        for (String table : List.of("readings", "readings_1s")) {
+            db.query("OPTIMIZE TABLE " + table + " PARTITION 'clients' FINAL", Map.of(), Duration.ofMinutes(15));
+        }
+        if (count(db, have) != expected) throw new IllegalStateException("customer history is incomplete");
+    }
+
+    private static long count(ClickHouse db, String sql) throws Exception {
+        return Long.parseLong(db.query(sql, Map.of()).body().strip());
+    }
+
     private static long loops(Flight f) { return LENGTH_US / f.loopUs(); }
 
     private static long seededRows(ClickHouse db) throws Exception {
-        return Long.parseLong(db.query("SELECT count() FROM readings WHERE origin = 'seed'", Map.of()).body().strip());
+        return count(db, "SELECT count() FROM readings WHERE origin = 'seed'");
     }
 }

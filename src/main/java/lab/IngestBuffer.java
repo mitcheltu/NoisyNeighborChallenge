@@ -38,7 +38,7 @@ public final class IngestBuffer implements AutoCloseable {
     private final ArrayDeque<String> ring = new ArrayDeque<>();
     private final Map<String, Counters> counters = new ConcurrentHashMap<>();
     private final Thread flusher;
-    private boolean inserting;
+    private List<Chunk> inserting;
     private volatile boolean closed;
 
     public IngestBuffer(Sink sink, boolean perTenant, int tenants, int maxTotalRows, int batchRows, long cycleMillis) {
@@ -77,9 +77,15 @@ public final class IngestBuffer implements AutoCloseable {
         counters.clear();
     }
 
-    /** Blocks until everything accepted so far has been inserted. */
+    /** Blocks until everything accepted so far has been inserted. Later writes do not extend the wait. */
     public synchronized void drain() throws InterruptedException {
-        while (!ring.isEmpty() || inserting) wait(50);
+        long mark = System.nanoTime();
+        while (oldestPendingIsBefore(mark)) wait(50);
+    }
+
+    private boolean oldestPendingIsBefore(long mark) {
+        if (inserting != null && inserting.stream().anyMatch(c -> c.arrivedNanos() - mark <= 0)) return true;
+        return queues.values().stream().anyMatch(q -> !q.isEmpty() && q.peekFirst().arrivedNanos() - mark <= 0);
     }
 
     private synchronized List<Chunk> nextBatch() {
@@ -94,7 +100,7 @@ public final class IngestBuffer implements AutoCloseable {
             rows += chunk.rows();
             batch.add(chunk);
         }
-        inserting = !batch.isEmpty();
+        inserting = batch.isEmpty() ? null : batch;
         return batch;
     }
 
@@ -137,7 +143,7 @@ public final class IngestBuffer implements AutoCloseable {
                 if (ok) n.delay.add((now - c.arrivedNanos()) / 1e6);
                 else n.lost += c.rows();
             }
-            inserting = false;
+            inserting = null;
             notifyAll();
         }
     }

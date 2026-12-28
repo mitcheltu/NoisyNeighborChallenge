@@ -33,6 +33,12 @@ public final class ClickHouse {
         this.password = password;
     }
 
+    String url() { return url; }
+
+    String user() { return user; }
+
+    String password() { return password; }
+
     public Result query(String sql, Map<String, ?> params) throws IOException, InterruptedException {
         return query(sql, params, DEFAULT_TIMEOUT);
     }
@@ -46,9 +52,10 @@ public final class ClickHouse {
         return new Result(r.body(), m.find() ? Long.parseLong(m.group(1)) : 0);
     }
 
+    /** Precise parsing keeps every bit of a value, so checksums can be compared across databases. */
     public void insertTsv(String table, byte[] tsv) throws IOException, InterruptedException {
         String sql = "INSERT INTO " + table + " FORMAT TabSeparated";
-        send(url + "/?wait_end_of_query=1&query=" + encode(sql), tsv, DEFAULT_TIMEOUT);
+        send(url + "/?wait_end_of_query=1&precise_float_parsing=1&query=" + encode(sql), tsv, DEFAULT_TIMEOUT);
     }
 
     private HttpResponse<String> send(String target, byte[] body, Duration timeout)

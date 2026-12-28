@@ -82,4 +82,22 @@ class IngestBufferTest {
             assertEquals(1, b.stats("a").lostRows());
         }
     }
+
+    @Test
+    void drainFinishesWhileNewWritesKeepArriving() throws Exception {
+        try (IngestBuffer b = new IngestBuffer(tsv -> Thread.sleep(5), false, 1, 100_000, 100, 1)) {
+            Thread writer = new Thread(() -> {
+                while (!Thread.currentThread().isInterrupted()) {
+                    b.offer("a", row("a"), 1);
+                    java.util.concurrent.locks.LockSupport.parkNanos(200_000);
+                }
+            });
+            writer.setDaemon(true);
+            writer.start();
+            Thread.sleep(50);
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), b::drain);
+            writer.interrupt();
+            writer.join();
+        }
+    }
 }

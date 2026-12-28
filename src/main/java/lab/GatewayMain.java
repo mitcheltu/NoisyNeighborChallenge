@@ -15,11 +15,16 @@ public final class GatewayMain {
         Pipeline.Databases dbs = new Pipeline.Databases(new ClickHouse(env("LAB_CH_POOLED"), user, password),
                 new ClickHouse(env("LAB_CH_MAIN"), user, password), new ClickHouse(env("LAB_CH_NOISY"), user, password));
         Map<String, Flight> flights = loadFlights(Path.of(env("LAB_FLIGHTS")));
-        for (ClickHouse db : List.of(dbs.pooled(), dbs.main(), dbs.noisy())) waitFor(db);
+        for (ClickHouse db : List.of(dbs.pooled(), dbs.main(), dbs.noisy())) waitFor(db, "SELECT count() FROM readings_1s");
         History.seed(dbs.pooled(), Tenants.ALL, flights);
         History.seed(dbs.main(), Tenants.VICTIMS, flights);
         History.seed(dbs.noisy(), List.of(Tenants.NOISY), flights);
+        History.seedClients(dbs.pooled());
+        ClickHouse separate = new ClickHouse(env("LAB_CH_SEPARATE"), user, password);
+        waitFor(separate, "SELECT 1");
+        Move.seed(separate, dbs.pooled());
         Gateway gateway = new Gateway(8080, dbs, System.getenv().getOrDefault("LAB_ADMIN_TOKEN", ""));
+        gateway.enableMove(new Move(separate, dbs.pooled()));
         new LiveDemo(gateway, flights, Integer.parseInt(System.getenv().getOrDefault("LAB_LIVE_LOAD", "25")));
         System.out.println("gateway ready on " + gateway.port());
     }
@@ -36,10 +41,10 @@ public final class GatewayMain {
         return value;
     }
 
-    private static void waitFor(ClickHouse db) throws Exception {
+    private static void waitFor(ClickHouse db, String probe) throws Exception {
         for (int i = 0; ; i++) {
             try {
-                db.query("SELECT count() FROM readings_1s", Map.of());
+                db.query(probe, Map.of());
                 return;
             } catch (java.io.IOException e) {
                 if (i == 60) throw e;

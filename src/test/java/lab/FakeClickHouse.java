@@ -28,7 +28,7 @@ final class FakeClickHouse implements AutoCloseable {
             } else if (body.contains("DROP PARTITION 'live'")) {
                 liveRows.clear();
             } else if (body.contains("count()")) {
-                String tenant = url.replaceAll(".*param_tenant=([a-z]+).*", "$1");
+                String tenant = url.replaceAll(".*param_tenant=([a-z0-9]+).*", "$1");
                 reply = liveRows.getOrDefault(tenant, new AtomicLong()) + "\n";
             } else if (failQueries) {
                 status = 500;

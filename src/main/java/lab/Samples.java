@@ -31,6 +31,29 @@ public final class Samples {
         return summarize(Arrays.copyOfRange(values, from, size));
     }
 
+    /** Summary of samples added between two System.nanoTime() values. */
+    public synchronized Summary between(long fromNanos, long toNanos) {
+        return summarize(java.util.stream.IntStream.range(0, size)
+                .filter(i -> at[i] - fromNanos >= 0 && at[i] - toNanos < 0).mapToDouble(i -> values[i]).toArray());
+    }
+
+    /** Adds every sample of another store, keeping its times. */
+    public void addAll(Samples other) {
+        long[] otherAt;
+        double[] otherValues;
+        synchronized (other) {
+            otherAt = Arrays.copyOf(other.at, other.size);
+            otherValues = Arrays.copyOf(other.values, other.size);
+        }
+        synchronized (this) {
+            at = Arrays.copyOf(at, Math.max(at.length, size + otherAt.length));
+            values = Arrays.copyOf(values, at.length);
+            System.arraycopy(otherAt, 0, at, size, otherAt.length);
+            System.arraycopy(otherValues, 0, values, size, otherValues.length);
+            size += otherAt.length;
+        }
+    }
+
     private static Summary summarize(double[] v) {
         if (v.length == 0) return new Summary(0, 0, 0, 0);
         Arrays.sort(v);
