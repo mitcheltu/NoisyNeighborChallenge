@@ -72,7 +72,7 @@ services:
       LAB_GATEWAY: http://gateway:8080
       LAB_ADMIN_TOKEN: ${LAB_ADMIN_TOKEN}
       LAB_MACHINE: ${LAB_MACHINE:-unspecified machine}
-      LAB_NOISY_LOAD: ${LAB_NOISY_LOAD:-50}
+      LAB_NOISY_LOAD: ${LAB_NOISY_LOAD:-25}
       LAB_OUT: /results
     volumes: ["./results:/results"]
     depends_on:

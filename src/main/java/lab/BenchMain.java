@@ -36,7 +36,7 @@ public final class BenchMain {
         List<Variant> steps = quick ? List.of(Variant.SHARED, Variant.FAIR) : Variant.STEPS;
         List<Integer> loads = quick ? List.of() : List.of(1, 5, 10, 25, 50, 100);
         int repeats = quick ? 1 : 5;
-        int noisyLoad = Integer.parseInt(System.getenv().getOrDefault("LAB_NOISY_LOAD", "50"));
+        int noisyLoad = Integer.parseInt(System.getenv().getOrDefault("LAB_NOISY_LOAD", "25"));
 
         List<Case> cases = new ArrayList<>();
         for (int r = 0; r < repeats; r++) {
@@ -47,6 +47,8 @@ public final class BenchMain {
         Collections.shuffle(cases, new Random(42));
 
         BenchMain bench = new BenchMain();
+        // Discarded: the first runs include JIT compilation and cold database caches.
+        for (Variant v : List.of(Variant.SHARED, Variant.DEDICATED)) bench.measure(new Case("warmup", v, 10, 0), 0, quick ? 10 : 30);
         List<BenchReport.Run> runs = new ArrayList<>();
         for (Case c : cases) {
             BenchReport.Run run = bench.measure(c, quick ? 2 : 5, quick ? 8 : 30);
