@@ -1,5 +1,6 @@
 package lab;
 
+import java.io.IOException;
 import java.io.StringReader;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -9,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -34,7 +36,8 @@ public final class BenchMain {
     public static void main(String[] args) throws Exception {
         boolean quick = args.length == 0 || args[0].equals("quick");
         List<Variant> steps = quick ? List.of(Variant.SHARED, Variant.FAIR) : Variant.STEPS;
-        List<Integer> loads = quick ? List.of() : List.of(1, 5, 10, 25, 50, 100);
+        // Stops at 50: at 100 the load generator itself cannot keep up on one core, so those runs measure nothing.
+        List<Integer> loads = quick ? List.of() : List.of(1, 5, 10, 25, 50);
         int repeats = quick ? 1 : 5;
         int noisyLoad = Integer.parseInt(System.getenv().getOrDefault("LAB_NOISY_LOAD", "25"));
 
@@ -95,10 +98,20 @@ public final class BenchMain {
 
     private static double number(Properties p, String key) { return Double.parseDouble(p.getProperty(key)); }
 
+    /** Retries, so a gateway restart costs one run (its row counts no longer match, which flags it), not the benchmark. */
     private String admin(String path) throws Exception {
-        HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(gateway + path))
-                .header("X-Admin-Token", token).POST(BodyPublishers.noBody()).build(), BodyHandlers.ofString());
-        if (r.statusCode() != 200) throw new IllegalStateException(path + ": " + r.statusCode() + " " + r.body());
-        return r.body();
+        HttpRequest request = HttpRequest.newBuilder(URI.create(gateway + path)).timeout(Duration.ofSeconds(60))
+                .header("X-Admin-Token", token).POST(BodyPublishers.noBody()).build();
+        for (int attempt = 1; ; attempt++) {
+            try {
+                HttpResponse<String> r = http.send(request, BodyHandlers.ofString());
+                if (r.statusCode() != 200) throw new IllegalStateException(path + ": " + r.statusCode() + " " + r.body());
+                return r.body();
+            } catch (IOException e) {
+                if (attempt == 12) throw e;
+                System.err.println(path + " failed, retrying: " + e);
+                Thread.sleep(5_000);
+            }
+        }
     }
 }

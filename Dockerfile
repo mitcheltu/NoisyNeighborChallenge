@@ -10,6 +10,7 @@ COPY --from=build /app/target/lab.jar lab.jar
 COPY data/flights flights
 ENV LAB_FLIGHTS=/app/flights
 # keepalive: drop idle connections before ClickHouse does. nodelay: without it, replies can stall for about 40 ms.
-ENTRYPOINT ["java", "-Xmx512m", "-Djdk.httpclient.keepalive.timeout=5", "-Dsun.net.httpserver.nodelay=true", \
+# exit on OOM: a half-dead gateway would accept connections and never answer. Compose restarts it.
+ENTRYPOINT ["java", "-Xmx512m", "-XX:+ExitOnOutOfMemoryError", "-Djdk.httpclient.keepalive.timeout=5", "-Dsun.net.httpserver.nodelay=true", \
     "-Dsun.net.httpserver.maxIdleConnections=2000", "-cp", "lab.jar"]
 CMD ["lab.GatewayMain"]
