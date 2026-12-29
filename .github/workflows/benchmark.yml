@@ -105,12 +105,12 @@ jobs:
           df -h / | tail -1 >> out/containers.txt
           # Calibration files in the repository are not results of this run.
           cp $(git ls-files --others results) out/ 2>/dev/null || true
-          ls -l out
+          mkdir -p upload && mv out upload/repeat-$REPEAT && ls -l upload/*
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: repeat-${{ matrix.repeat }}
-          path: out
+          path: upload
 
   # Artifacts expire and need a login, so the raw results also go to the benchmark-data branch.
   collect:
@@ -123,6 +123,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: raw
+          merge-multiple: true # each artifact already holds a folder of its own
       - name: Join the repeats
         run: |
           mkdir data && mv raw data/raw && cd data
