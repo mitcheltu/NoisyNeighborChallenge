@@ -1,0 +1,12 @@
+{
+  "step_note": "Summaries do most of the work. On the faster machines they were enough by themselves. On the slower ones, B and C still had bad moments until customers had to take turns.",
+  "move_note": "One big copy is faster and simpler, but it makes the shared database do the converting while other customers are using it. My method was gentler on them on all 10 machines. The gap is small here, because fair scheduling was already on in both cases.",
+  "lessons": [
+    "<b>My first careful move was worse than one big copy.</b> I copied the history in small pieces, and in early tests that slowed other customers down more, not less. Preparing finished files on the old server fixed it.",
+    "<b>My laptop was the noisy neighbor.</b> It ran short of memory and disk, and the program generating the load fell behind. I threw those results away and moved the benchmark to fresh machines.",
+    "<b>I expected separate write queues to help more.</b> They guard against a backlog of writes, and my test never created one. I kept them, but I have not shown that they are needed.",
+    "<b>A fast enough processor hides the problem.</b> On the quickest of the 10 machines, even the basic setup handled 24 customers at {best_basic}. A single test machine could have told me nothing was wrong."
+  ],
+  "total_rows": "128 million",
+  "machine": "GitHub's standard Linux machines (4 virtual processors and 16 GB each, a mix of AMD and Intel)"
+}
