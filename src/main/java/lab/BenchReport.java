@@ -9,21 +9,21 @@ public final class BenchReport {
     /** quiet* covers all queries of every customer except A. problem is empty when the run is trustworthy. */
     public record Run(String phase, String variant, int load, int repeat, int quietQueries, double quietP50, double quietP99,
                       double quietDelayP99, double quietReadRows, long quietFailures, double noisyP99,
-                      long noisyRejectedRows, String problem) {}
+                      long noisyRejectedRows, double generatorLagP99, String problem) {}
 
     public record Stat(double median, double min, double max) {}
 
     static final String CSV_HEADER = "phase,variant,load,repeat,quiet_queries,quiet_p50_ms,quiet_p99_ms,quiet_data_delay_p99_ms,"
-            + "quiet_rows_read_per_query,quiet_failed_queries,a_p99_ms,a_rejected_rows,problem\n";
+            + "quiet_rows_read_per_query,quiet_failed_queries,a_p99_ms,a_rejected_rows,generator_lag_p99_ms,problem\n";
 
     private final List<Run> runs;
 
     public BenchReport(List<Run> runs) { this.runs = List.copyOf(runs); }
 
     static String csv(Run r) {
-        return String.format(Locale.ROOT, "%s,%s,%d,%d,%d,%.1f,%.1f,%.1f,%.0f,%d,%.1f,%d,%s\n", r.phase(), r.variant(), r.load(),
+        return String.format(Locale.ROOT, "%s,%s,%d,%d,%d,%.1f,%.1f,%.1f,%.0f,%d,%.1f,%d,%.1f,%s\n", r.phase(), r.variant(), r.load(),
                 r.repeat(), r.quietQueries(), r.quietP50(), r.quietP99(), r.quietDelayP99(), r.quietReadRows(),
-                r.quietFailures(), r.noisyP99(), r.noisyRejectedRows(), r.problem().replace(',', ';'));
+                r.quietFailures(), r.noisyP99(), r.noisyRejectedRows(), r.generatorLagP99(), r.problem().replace(',', ';'));
     }
 
     public Stat stat(String phase, String variant, int load, ToDoubleFunction<Run> metric) {

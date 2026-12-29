@@ -54,7 +54,9 @@ services:
     <<: *clickhouse
     depends_on: {handoff-owner: {condition: service_completed_successfully}}
     environment: *db-env
-    cpuset: "4"
+    cpuset: ${LAB_SEPARATE_CPU:-4}
+    # On a 4-core machine it has to share core 3. The low share lets the load generator go first.
+    cpu_shares: 64
     mem_limit: 1g
     volumes:
       - separate:/var/lib/clickhouse

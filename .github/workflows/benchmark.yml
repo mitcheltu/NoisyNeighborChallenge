@@ -1,0 +1,144 @@
+name: Benchmark
+
+# Push a tag to measure that commit: bench-quick-1 for a trial, bench-full-1 for the real thing.
+# Every repeat gets a fresh machine, measures every setup on it in random order, and shares it with nothing else.
+on:
+  push:
+    tags: ["bench-*"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [quick, full]
+        default: quick
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      repeats: ${{ steps.plan.outputs.repeats }}
+    steps:
+      - id: plan
+        env:
+          ASKED: ${{ inputs.mode || github.ref_name }}
+        run: |
+          case "$ASKED" in
+            full|bench-full-*) echo 'mode=full'; echo 'repeats=[0,1,2,3,4,5,6,7,8,9]' ;;
+            *) echo 'mode=quick'; echo 'repeats=[0]' ;;
+          esac >> "$GITHUB_OUTPUT"
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: sed "s/change-me.*/$(openssl rand -hex 16)/" .env.example > .env
+      - name: Start two throwaway databases
+        run: |
+          docker compose --profile test up -d --quiet-pull ch-test ch-test-separate
+          for port in 18123 18124; do
+            timeout 120 sh -c "until curl -sf -u lab:test 'http://localhost:$port/?query=EXISTS+readings_1s_mv' | grep -q 1; do sleep 1; done"
+          done
+      - name: Java tests, against real databases
+        env:
+          LAB_TEST_CH: http://localhost:18123
+        run: JAVA_HOME=$JAVA_HOME_17_X64 mvn -B -ntp test
+      - name: Data script tests
+        working-directory: data
+        run: python3 -m unittest -v
+
+  measure:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: ${{ fromJSON(needs.plan.outputs.repeats) }}
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
+      REPEAT: ${{ matrix.repeat }}
+      LAB_SEPARATE_CPU: "3"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Describe the machine
+        run: |
+          mkdir -p out results
+          { lscpu | grep -E '^(Model name|CPU\(s\)|Thread|Core|L3)'; lscpu -e=CPU,CORE; free -m | sed -n 2p; df -h / | tail -1; } | tee out/machine.txt
+      - name: Start the lab and load the history
+        run: |
+          sed "s/change-me.*/$(openssl rand -hex 16)/" .env.example > .env
+          docker compose build -q gateway bench
+          docker compose up -d --quiet-pull gateway
+          time timeout 2400 sh -c 'until docker compose logs gateway | grep -q "gateway ready"; do sleep 5; done'
+          sleep 30
+          docker stats --no-stream
+      - name: Shared database, techniques and growing number of customers
+        run: |
+          if [ "$MODE" = full ]; then set -- full "$REPEAT"; else set -- quick; fi
+          docker compose --profile bench run --rm bench "$@" 2>&1 | tee out/bench.log
+          test "${PIPESTATUS[0]}" = 0
+      - name: Move a customer into the shared database
+        if: ${{ !cancelled() }}
+        run: |
+          docker compose --profile bench run --rm --entrypoint java bench -Xmx512m -Djdk.httpclient.keepalive.timeout=5 \
+            -cp lab.jar lab.MoveBench 1 "$REPEAT" 2>&1 | tee out/moves.log
+          test "${PIPESTATUS[0]}" = 0
+      - name: Record the live demo and the cost of a separate database
+        if: ${{ !cancelled() && matrix.repeat == 0 }}
+        run: |
+          python3 scripts/record_demo.py
+          python3 scripts/separate_cost.py
+      - name: Collect logs
+        if: always()
+        run: |
+          docker compose logs --no-color gateway > out/gateway.log 2>&1 || true
+          docker compose ps -a > out/containers.txt || true
+          docker stats --no-stream >> out/containers.txt || true
+          df -h / | tail -1 >> out/containers.txt
+          # Calibration files in the repository are not results of this run.
+          cp $(git ls-files --others results) out/ 2>/dev/null || true
+          ls -l out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: repeat-${{ matrix.repeat }}
+          path: out
+
+  # Artifacts expire and need a login, so the raw results also go to the benchmark-data branch.
+  collect:
+    needs: [plan, test, measure]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: raw
+      - name: Join the repeats
+        run: |
+          mkdir data && mv raw data/raw && cd data
+          for kind in runs moves; do
+            files=$(ls raw/*/$kind-*.csv 2>/dev/null) || continue
+            head -qn1 $files | sort -u | tee /dev/stderr | test "$(wc -l)" = 1
+            awk 'FNR > 1 || NR == 1' $files > $kind-${{ needs.plan.outputs.mode }}.csv
+          done
+          cp raw/repeat-0/{demo-*,separate-cost}.csv . || true
+          echo "Commit ${{ github.sha }}, tag ${{ github.ref_name }}, ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > source.txt
+          { echo "### Runs"; echo '```'; cat runs-*.csv; echo '```'; echo "### Moves"; echo '```'; cat moves-*.csv; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Save to the benchmark-data branch
+        working-directory: data
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q -b benchmark-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "Results of ${{ github.ref_name }} (${{ github.sha }})"
+          git -c http.extraheader="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            push -q --force "${{ github.server_url }}/${{ github.repository }}" benchmark-data

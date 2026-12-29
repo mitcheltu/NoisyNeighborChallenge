@@ -42,8 +42,8 @@ public final class LoadRunner {
     public record TenantResult(Samples.Summary latency, long failures, double readRowsPerQuery) {}
 
     /**
-     * quiet covers every query of every customer except A. lagP99 is how late the generator itself sent requests. A high value, or any write that got no answer, means the
-     * run cannot be trusted.
+     * quiet covers every query of every customer except A. lagP99 is how late the generator itself sent requests.
+     * A high value, or any write that got no answer, means the run cannot be trusted.
      */
     public record Result(Map<String, TenantResult> tenants, Samples.Summary quiet, double lagP99, long unansweredWrites) {}
 
@@ -176,11 +176,16 @@ public final class LoadRunner {
         List<CompletableFuture<?>> pending = new ArrayList<>();
         try {
             long ticks = seconds * 1000 / TICK_MILLIS;
+            int fleet = spec.noisyLoad() + spec.quiet().size();
             for (long tick = 0; tick < ticks; tick++) {
-                sleepUntil(startNanos + (tick + 1) * TICK_MILLIS * 1_000_000);
+                int sent = 0;
                 for (String t : spec.all()) {
                     int vehicles = t.equals(Tenants.NOISY) ? spec.noisyLoad() : 1;
-                    for (int v = 0; v < vehicles; v++) pending.add(sendTick(t, v, tick, startUs));
+                    for (int v = 0; v < vehicles; v++) {
+                        // Spread over the tick. One burst would hold up the queries that share this processor core.
+                        sleepUntil(startNanos + ((tick + 1) * fleet + sent++) * TICK_MILLIS * 1_000_000 / fleet);
+                        pending.add(sendTick(t, v, tick, startUs));
+                    }
                 }
             }
         } catch (InterruptedException e) {

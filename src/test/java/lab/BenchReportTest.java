@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 class BenchReportTest {
     private static BenchReport.Run run(String phase, String variant, int load, double p99, String problem) {
-        return new BenchReport.Run(phase, variant, load, 0, 600, 1, p99, 5, 100, 0, 50, 0, problem);
+        return new BenchReport.Run(phase, variant, load, 0, 600, 1, p99, 5, 100, 0, 50, 0, 3, problem);
     }
 
     private final BenchReport report = new BenchReport(List.of(

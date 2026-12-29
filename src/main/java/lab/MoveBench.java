@@ -13,7 +13,7 @@ import java.util.Properties;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 
-/** Usage: MoveBench REPEATS. Moves customer N01 into the central database under load, carefully and in bulk. */
+/** Usage: MoveBench REPEATS [FIRST_REPEAT]. Moves customer N01 into the central database under load, carefully and in bulk. */
 public final class MoveBench {
     private static final int BEFORE_SECONDS = 15;
     private static final int TOTAL_SECONDS = 125;
@@ -26,16 +26,17 @@ public final class MoveBench {
 
     public static void main(String[] args) throws Exception {
         int repeats = args.length == 0 ? 1 : Integer.parseInt(args[0]);
+        int first = args.length < 2 ? 0 : Integer.parseInt(args[1]);
         String gateway = GatewayMain.env("LAB_GATEWAY");
         AdminClient admin = new AdminClient(gateway, GatewayMain.env("LAB_ADMIN_TOKEN"));
         Map<String, Flight> flights = GatewayMain.loadFlights(Path.of(GatewayMain.env("LAB_FLIGHTS")));
-        Path csv = Path.of(GatewayMain.env("LAB_OUT")).resolve(repeats == 1 ? "moves-quick.csv" : "moves-full.csv");
+        Path csv = Path.of(GatewayMain.env("LAB_OUT")).resolve(args.length > 1 ? "moves-full-" + first + ".csv" : repeats == 1 ? "moves-quick.csv" : "moves-full.csv");
         Files.createDirectories(csv.getParent());
         Files.writeString(csv, CSV_HEADER);
 
         List<String> plan = new ArrayList<>();
-        for (int r = 0; r < repeats; r++) plan.addAll(List.of("careful," + r, "bulk," + r));
-        Collections.shuffle(plan, new Random(42));
+        for (int r = first; r < first + repeats; r++) plan.addAll(List.of("careful," + r, "bulk," + r));
+        Collections.shuffle(plan, new Random(42 + first));
         admin.call("/admin/variant?name=fair");
         admin.call("/admin/move/reset");
         new LoadRunner(gateway, flights).run(new LoadRunner.Spec(0, 0, 10, 20, 0, 9, QUIET), (t, b) -> {}); // discarded warm-up

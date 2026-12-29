@@ -10,7 +10,8 @@ import java.util.Properties;
 import java.util.Random;
 
 /**
- * Usage: BenchMain quick|calibrate|full. Appends every run to LAB_OUT/runs-MODE.csv as it finishes.
+ * Usage: BenchMain quick|calibrate|full [REPEAT]. Appends every run to LAB_OUT/runs-MODE.csv as it finishes.
+ * With REPEAT, full measures every case once, so the repeats can be spread over several machines.
  *
  * steps:   customers A, B and C. Techniques are added one at a time; "load" is how many vehicles A flies.
  * clients: "load" is the number of ordinary customers on one database, next to a moderately busy customer A.
@@ -32,11 +33,13 @@ public final class BenchMain {
     public static void main(String[] args) throws Exception {
         String mode = args.length == 0 ? "quick" : args[0];
         int noisyLoad = Integer.parseInt(System.getenv().getOrDefault("LAB_NOISY_LOAD", "25"));
-        List<Case> cases = cases(mode, noisyLoad);
+        String repeat = args.length < 2 ? "" : args[1];
+        List<Integer> repeats = repeat.isEmpty() ? List.of(0, 1, 2, 3, 4) : List.of(Integer.parseInt(repeat));
+        List<Case> cases = cases(mode, noisyLoad, repeats);
         boolean full = mode.equals("full");
 
         BenchMain bench = new BenchMain();
-        Path csv = Path.of(GatewayMain.env("LAB_OUT")).resolve("runs-" + mode + ".csv");
+        Path csv = Path.of(GatewayMain.env("LAB_OUT")).resolve("runs-" + mode + (repeat.isEmpty() ? "" : "-" + repeat) + ".csv");
         Files.createDirectories(csv.getParent());
         Files.writeString(csv, BenchReport.CSV_HEADER);
         // Discarded: the first runs include JIT compilation and cold database caches.
@@ -52,7 +55,7 @@ public final class BenchMain {
         System.exit(0);
     }
 
-    private static List<Case> cases(String mode, int noisyLoad) {
+    private static List<Case> cases(String mode, int noisyLoad, List<Integer> repeats) {
         List<Case> cases = new ArrayList<>();
         switch (mode) {
             case "quick" -> {
@@ -62,12 +65,12 @@ public final class BenchMain {
             // The basic setup only, so the load is never picked by looking at which fix wins.
             case "calibrate" -> CLIENTS.forEach(n -> cases.add(new Case("clients", Variant.SHARED, n, 0)));
             case "full" -> {
-                for (int r = 0; r < 5; r++) {
+                for (int r : repeats) {
                     for (Variant v : Variant.STEPS) for (int load : List.of(0, noisyLoad)) cases.add(new Case("steps", v, load, r));
                     for (Variant v : List.of(Variant.SHARED, Variant.FAIR)) for (int n : CLIENTS) cases.add(new Case("clients", v, n, r));
                 }
                 // Shuffled, so a slow spell on the machine does not land on one variant.
-                Collections.shuffle(cases, new Random(42));
+                Collections.shuffle(cases, new Random(42 + repeats.get(0)));
             }
             default -> throw new IllegalArgumentException("quick, calibrate or full");
         }
@@ -98,6 +101,6 @@ public final class BenchMain {
         }
         return new BenchReport.Run(c.phase(), c.variant().name(), c.load(), c.repeat(), r.quiet().count(), r.quiet().p50(),
                 r.quiet().p99(), delay, readRows, failures, r.tenants().get(Tenants.NOISY).latency().p99(),
-                (long) AdminClient.number(stats, "a.rejected"), String.join("; ", problems));
+                (long) AdminClient.number(stats, "a.rejected"), r.lagP99(), String.join("; ", problems));
     }
 }
