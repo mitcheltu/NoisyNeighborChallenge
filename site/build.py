@@ -17,7 +17,7 @@ RESULTS = pathlib.Path(os.environ.get("LAB_RESULTS", ROOT / "results"))
 DOCS = ROOT / "docs"
 CLIENTS = [3, 6, 12, 24]
 # Where each line's name goes: x value, height in ms, text anchor.
-GROWTH_LABELS = {"basic": [17.5, 6200, "end"], "fixed": [18, 0, "middle"]}
+GROWTH_LABELS = {"basic": [16.5, 7900, "middle"], "fixed": [18, 0, "middle"]}
 DEMO_LABELS = {"basic": [17, 7600, "end"], "fixed": [17, 0, "middle"]}
 STEPS = [
     ("shared", "Basic shared database", "One queue for everybody. Every chart reads every raw reading."),
@@ -116,10 +116,12 @@ def main():
     validity = (f"{len(runs)} runs, {len(bad)} left out: {reasons}. They are marked in the file." if bad
                 else f"{len(runs)} runs, none left out. A run would have been if the load generator fell more than 50 ms behind, or if any row went missing.")
     fill = {
-        "headline": f"{CLIENTS[-1]} customers can share one database, if it is built for sharing",
+        "headline": "One busy customer can slow down everyone else",
         "growth_alt": f"Basic shared database: p99 rises from {time_text(growth['basic'][0][1])} with {CLIENTS[0]} customers to {time_text(basic)} with {CLIENTS[-1]}. With techniques: {time_text(growth['fixed'][0][1])} to {time_text(fixed)}.",
         "demo_alt": f"After customer A starts, p99 for B and C reaches {time_text(max(p[1] for p in demo['basic']))} on the basic setup and at most {time_text(max(p[1] for p in demo['fixed']))} with the techniques.",
         "failed_share": f"{sum(int(r['quiet_failed_queries']) for r in biggest) / sum(int(r['quiet_queries']) for r in biggest) * 100:.0f}%",
+        "rows_fold": f"{median(values('steps', 'shared', noisy, 'quiet_rows_read_per_query')) / median(values('steps', 'rollups', noisy, 'quiet_rows_read_per_query')):.0f}",
+        "worst_rollups": text["worst_rollups"], "worst_fair": text["worst_fair"],
         "tame_queries": f"{sum(int(r['quiet_queries']) for r in good if r['variant'] == 'fair'):,}",
         "max_clients": str(CLIENTS[-1]), "basic_max": time_text(basic), "fixed_max": time_text(fixed),
         "lost_rows": str(lost), "moved_rows": f"{mid['careful']['rows_copied'] / 1e6:.0f} million", "moves": str(len(moves)),
