@@ -90,7 +90,7 @@ export function App() {
       )}
       <p>
         This live demo is small and shares its processor cores with the load generator, so treat it as an illustration. The
-        repeated benchmark is on the <a href="https://mitcheltu.github.io/NoisyNeighborChallenge/">results page</a>.
+        repeated benchmark is on the <a href="https://mitcheltu.com/NoisyNeighborChallenge/">results page</a>.
       </p>
 
       <h2>What is real</h2>

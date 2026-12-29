@@ -4,7 +4,7 @@ How many customers can share one telemetry database before they slow each other 
 
 This project replays real drone flights through a Java gateway into ClickHouse and measures the answer.
 
-**[See the results](https://mitcheltu.github.io/NoisyNeighborChallenge/)**
+**[See the results](https://mitcheltu.com/NoisyNeighborChallenge/)**
 
 | Median of 10 machines | Basic shared database | With the techniques |
 |---|---|---|
