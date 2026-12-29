@@ -50,6 +50,9 @@ jobs:
       - name: Data script tests
         working-directory: data
         run: python3 -m unittest -v
+      - name: Live demo page
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
 
   measure:
     needs: plan

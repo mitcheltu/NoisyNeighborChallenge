@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { Plot } from "./Plot";
-import { ResultsView } from "./ResultsView";
 import { TenantPanel } from "./TenantPanel";
 import type { Mode } from "./types";
 import { useFrames } from "./useFrames";
@@ -90,12 +89,9 @@ export function App() {
         </>
       )}
       <p>
-        The live demo is small and shares its server with the load generator, so treat it as an illustration. The
-        numbers to trust are below.
+        This live demo is small and shares its processor cores with the load generator, so treat it as an illustration. The
+        repeated benchmark is on the <a href="https://mitcheltu.github.io/NoisyNeighborChallenge/">results page</a>.
       </p>
-
-      <h2>Benchmark results</h2>
-      <ResultsView />
 
       <h2>What is real</h2>
       <p>

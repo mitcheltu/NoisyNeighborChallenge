@@ -21,30 +21,3 @@ export interface Frame {
   at: number;
   tenants: Record<TenantId, TenantFrame>;
 }
-
-export interface Stat {
-  median: number | null;
-  min: number | null;
-  max: number | null;
-}
-
-export interface Step {
-  variant: string;
-  alone: Stat;
-  noisy: Stat;
-  interference: number | null;
-  delay: Stat;
-  readRows: Stat;
-  noisyP99: Stat;
-}
-
-export interface Results {
-  machine: string;
-  noisyLoad: number;
-  targetMs: number;
-  runs: number;
-  invalid: number;
-  steps: Step[];
-  sweep: { variant: Mode; load: number; p99: Stat }[];
-  maxLoad: Record<Mode, number>;
-}
