@@ -1,0 +1,3 @@
+method,repeat,rows_copied,move_seconds,chunks,others_p99_before_ms,others_p99_during_ms,others_p99_after_ms,mover_p99_before_ms,mover_p99_after_ms,failed_queries,rows_separate,rows_central,checksums_match,problem
+careful,5,17997856,22.2,19,10.3,14.3,11.2,84.5,10.1,0,18090065,18090065,true,
+bulk,5,17997856,10.2,0,11.2,23.2,10.6,289.3,9.6,0,18090065,18090065,true,

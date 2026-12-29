@@ -1,0 +1,14 @@
+NAME                                     IMAGE                               COMMAND                  SERVICE         CREATED          STATUS                     PORTS
+noisyneighborchallenge-ch-main-1         clickhouse/clickhouse-server:26.8   "/entrypoint.sh"         ch-main         20 minutes ago   Up 20 minutes              8123/tcp, 9000/tcp, 9009/tcp
+noisyneighborchallenge-ch-noisy-1        clickhouse/clickhouse-server:26.8   "/entrypoint.sh"         ch-noisy        20 minutes ago   Up 20 minutes              8123/tcp, 9000/tcp, 9009/tcp
+noisyneighborchallenge-ch-pooled-1       clickhouse/clickhouse-server:26.8   "/entrypoint.sh"         ch-pooled       20 minutes ago   Up 20 minutes              8123/tcp, 9000/tcp, 9009/tcp
+noisyneighborchallenge-ch-separate-1     clickhouse/clickhouse-server:26.8   "/entrypoint.sh"         ch-separate     20 minutes ago   Up 20 minutes              8123/tcp, 9000/tcp, 9009/tcp
+noisyneighborchallenge-gateway-1         noisyneighborchallenge-gateway      "java -Xmx512m -XX:+…"   gateway         20 minutes ago   Up 20 minutes (healthy)    127.0.0.1:8080->8080/tcp
+noisyneighborchallenge-handoff-owner-1   clickhouse/clickhouse-server:26.8   "chown clickhouse:cl…"   handoff-owner   20 minutes ago   Exited (0) 4 minutes ago   
+CONTAINER ID   NAME                                   CPU %     MEM USAGE / LIMIT   MEM %     NET I/O           BLOCK I/O        PIDS
+352ef4642b47   noisyneighborchallenge-gateway-1       0.08%     381.8MiB / 768MiB   49.72%    898MB / 924MB     5.68MB / 573kB   41
+8287950380b3   noisyneighborchallenge-ch-separate-1   1.65%     218.2MiB / 1GiB     21.31%    311MB / 456MB     0B / 1.43GB      199
+29c98feb421c   noisyneighborchallenge-ch-pooled-1     2.53%     446.4MiB / 3GiB     14.53%    900MB / 658MB     131kB / 5.99GB   318
+61013748ff8e   noisyneighborchallenge-ch-main-1       2.01%     188.7MiB / 1.5GiB   12.28%    32MB / 34.2MB     4.1kB / 1.03GB   309
+ce8a35c72ab6   noisyneighborchallenge-ch-noisy-1      1.87%     167.4MiB / 1.5GiB   10.90%    56.8MB / 4.56MB   16.4kB / 557MB   277
+/dev/root       145G   65G   80G  45% /

@@ -1,0 +1,17 @@
+ Container noisyneighborchallenge-ch-noisy-1 Running 
+ Container noisyneighborchallenge-ch-pooled-1 Running 
+ Container noisyneighborchallenge-ch-main-1 Running 
+ Container noisyneighborchallenge-ch-separate-1 Running 
+ Container noisyneighborchallenge-gateway-1 Running 
+ Container noisyneighborchallenge-handoff-owner-1 Starting 
+ Container noisyneighborchallenge-handoff-owner-1 Started 
+ Container noisyneighborchallenge-handoff-owner-1 Waiting 
+ Container noisyneighborchallenge-handoff-owner-1 Waiting 
+ Container noisyneighborchallenge-handoff-owner-1 Exited 
+ Container noisyneighborchallenge-handoff-owner-1 Exited 
+ Container noisyneighborchallenge-gateway-1 Waiting 
+ Container noisyneighborchallenge-gateway-1 Healthy 
+ Container noisyneighborchallenge-bench-run-87a83ddcb996 Creating 
+ Container noisyneighborchallenge-bench-run-87a83ddcb996 Created 
+careful,2,17997856,42.8,19,15.0,29.0,28.3,146.8,30.5,0,18090065,18090065,true,
+bulk,2,17997856,16.2,0,18.9,38.3,32.2,496.4,37.4,0,18090065,18090065,true,

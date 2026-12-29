@@ -1,0 +1,50 @@
+ Container noisyneighborchallenge-ch-noisy-1 Running 
+ Container noisyneighborchallenge-ch-main-1 Running 
+ Container noisyneighborchallenge-ch-separate-1 Running 
+ Container noisyneighborchallenge-ch-pooled-1 Running 
+ Container noisyneighborchallenge-gateway-1 Running 
+ Container noisyneighborchallenge-handoff-owner-1 Starting 
+ Container noisyneighborchallenge-handoff-owner-1 Started 
+ Container noisyneighborchallenge-handoff-owner-1 Waiting 
+ Container noisyneighborchallenge-handoff-owner-1 Waiting 
+ Container noisyneighborchallenge-handoff-owner-1 Exited 
+ Container noisyneighborchallenge-handoff-owner-1 Exited 
+ Container noisyneighborchallenge-gateway-1 Waiting 
+ Container noisyneighborchallenge-gateway-1 Healthy 
+ Container noisyneighborchallenge-bench-run-4e8e1954a76c Creating 
+ Container noisyneighborchallenge-bench-run-4e8e1954a76c Created 
+1/18 Run[phase=clients, variant=fair, load=24, repeat=6, quietQueries=3600, quietP50=7.322892, quietP99=22.057764, quietDelayP99=276.895626, quietReadRows=8710.85777777778, quietFailures=0, noisyP99=192.181283, noisyRejectedRows=0, generatorLagP99=1.124475, problem=]
+2/18 Run[phase=steps, variant=ingest, load=25, repeat=6, quietQueries=1200, quietP50=7.338804, quietP99=19.885447, quietDelayP99=268.221347, quietReadRows=7731.878333333334, quietFailures=0, noisyP99=164.467005, noisyRejectedRows=0, generatorLagP99=1.064181, problem=]
+3/18 Run[phase=steps, variant=dedicated, load=0, repeat=6, quietQueries=1200, quietP50=4.765754, quietP99=11.804832, quietDelayP99=260.903426, quietReadRows=5123.349166666667, quietFailures=0, noisyP99=0.0, noisyRejectedRows=0, generatorLagP99=1.051999, problem=]
+4/18 Run[phase=steps, variant=shared, load=25, repeat=6, quietQueries=1200, quietP50=6479.577689, quietP99=9144.37495, quietDelayP99=292.05821, quietReadRows=132713.36333333334, quietFailures=0, noisyP99=9586.992082, noisyRejectedRows=0, generatorLagP99=1.074601, problem=]
+5/18 Run[phase=steps, variant=ingest, load=0, repeat=6, quietQueries=1200, quietP50=5.230291, quietP99=9.812157, quietDelayP99=259.837194, quietReadRows=5336.388333333333, quietFailures=0, noisyP99=0.0, noisyRejectedRows=0, generatorLagP99=1.053639, problem=]
+6/18 Run[phase=steps, variant=rollups, load=0, repeat=6, quietQueries=1200, quietP50=5.149158, quietP99=8.753575, quietDelayP99=261.311158, quietReadRows=5331.179166666667, quietFailures=0, noisyP99=0.0, noisyRejectedRows=0, generatorLagP99=1.058568, problem=]
+7/18 Run[phase=steps, variant=fair, load=0, repeat=6, quietQueries=1200, quietP50=5.013765, quietP99=9.4424, quietDelayP99=260.523322, quietReadRows=5335.2725, quietFailures=0, noisyP99=0.0, noisyRejectedRows=0, generatorLagP99=1.054695, problem=]
+8/18 Run[phase=clients, variant=shared, load=6, repeat=6, quietQueries=900, quietP50=10.55537, quietP99=76.169463, quietDelayP99=262.611802, quietReadRows=141447.0288888889, quietFailures=0, noisyP99=418.926192, noisyRejectedRows=0, generatorLagP99=1.061658, problem=]
+9/18 Run[phase=clients, variant=shared, load=24, repeat=6, quietQueries=3600, quietP50=2755.508509, quietP99=4925.069594, quietDelayP99=295.260571, quietReadRows=141561.59749999997, quietFailures=0, noisyP99=5478.137169, noisyRejectedRows=0, generatorLagP99=1.596406, problem=]
+10/18 Run[phase=clients, variant=shared, load=12, repeat=6, quietQueries=1800, quietP50=22.971776, quietP99=143.290042, quietDelayP99=280.599269, quietReadRows=139516.88111111114, quietFailures=0, noisyP99=618.669585, noisyRejectedRows=0, generatorLagP99=1.053719, problem=]
+11/18 Run[phase=steps, variant=shared, load=0, repeat=6, quietQueries=1200, quietP50=6.541092, quietP99=40.01248, quietDelayP99=260.565051, quietReadRows=131982.39250000002, quietFailures=0, noisyP99=0.0, noisyRejectedRows=0, generatorLagP99=1.052035, problem=]
+12/18 Run[phase=clients, variant=shared, load=3, repeat=6, quietQueries=450, quietP50=8.618109, quietP99=85.624338, quietDelayP99=222.103656, quietReadRows=146275.73555555556, quietFailures=0, noisyP99=335.528451, noisyRejectedRows=0, generatorLagP99=1.091232, problem=]
+13/18 Run[phase=steps, variant=fair, load=25, repeat=6, quietQueries=1200, quietP50=6.514335, quietP99=16.675718, quietDelayP99=272.526515, quietReadRows=7711.2225, quietFailures=0, noisyP99=170.037734, noisyRejectedRows=0, generatorLagP99=1.061287, problem=]
+14/18 Run[phase=steps, variant=rollups, load=25, repeat=6, quietQueries=1200, quietP50=7.033942, quietP99=18.434731, quietDelayP99=276.471749, quietReadRows=7716.1883333333335, quietFailures=0, noisyP99=178.481282, noisyRejectedRows=0, generatorLagP99=1.060378, problem=]
+15/18 Run[phase=clients, variant=fair, load=12, repeat=6, quietQueries=1800, quietP50=7.08535, quietP99=25.830401, quietDelayP99=284.94918, quietReadRows=6990.661666666667, quietFailures=0, noisyP99=169.076645, noisyRejectedRows=0, generatorLagP99=1.057917, problem=]
+16/18 Run[phase=clients, variant=fair, load=6, repeat=6, quietQueries=900, quietP50=5.531802, quietP99=12.877739, quietDelayP99=264.991454, quietReadRows=6929.876666666668, quietFailures=0, noisyP99=156.59598, noisyRejectedRows=0, generatorLagP99=1.044361, problem=]
+17/18 Run[phase=steps, variant=dedicated, load=25, repeat=6, quietQueries=1200, quietP50=5.75998, quietP99=14.757644, quietDelayP99=198.797979, quietReadRows=5120.435833333333, quietFailures=0, noisyP99=186.502879, noisyRejectedRows=0, generatorLagP99=1.056127, problem=]
+18/18 Run[phase=clients, variant=fair, load=3, repeat=6, quietQueries=450, quietP50=6.908299, quietP99=13.417735, quietDelayP99=267.488557, quietReadRows=6681.706666666667, quietFailures=0, noisyP99=140.390195, noisyRejectedRows=0, generatorLagP99=1.29959, problem=]
+| Step | p99 alone (ms) | p99, A noisy (ms) | Range | Interference | Rows per query | A p99 (ms) |
+|---|---|---|---|---|---|---|
+| shared | 40 | 9144 | 9144-9144 | 228.5x | 132713 | 9587 |
+| rollups | 9 | 18 | 18-18 | 2.1x | 7716 | 178 |
+| ingest | 10 | 20 | 20-20 | 2.0x | 7732 | 164 |
+| fair | 9 | 17 | 17-17 | 1.8x | 7711 | 170 |
+| dedicated | 12 | 15 | 15-15 | 1.3x | 5120 | 187 |
+
+| Customers | shared p99 (ms) | fair p99 (ms) |
+|---|---|---|
+| 3 | 86 (86-86) | 13 (13-13) |
+| 6 | 76 (76-76) | 13 (13-13) |
+| 12 | 143 (143-143) | 26 (26-26) |
+| 24 | 4925 (4925-4925) | 22 (22-22) |
+
+18 runs, 0 excluded as invalid.
+

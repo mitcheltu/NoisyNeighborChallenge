@@ -1,0 +1,9 @@
+kind,customer,seconds_until_first_query,extra_idle_memory_mb
+separate,1,2.48,106
+separate,2,1.81,106
+separate,3,1.59,105
+separate,4,1.51,106
+central,1,0.17,-1
+central,2,0.17,-1
+central,3,0.16,-1
+central,4,0.17,-1
